@@ -1,0 +1,164 @@
+/* 🌤 LIGHT BACKGROUND */
+body {
+  margin: 0;
+  font-family: "Poppins", sans-serif;
+  background: linear-gradient(to right, #f8fafc, #e2e8f0);
+}
+
+/* 📦 CONTAINER */
+.container {
+  max-width: 700px;
+  margin: auto;
+  padding: 20px;
+  text-align: center;
+}
+
+/* 🧊 CARD DESIGN */
+.card {
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(10px);
+  border-radius: 20px;
+  padding: 25px;
+  margin-top: 20px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+  transition: 0.3s;
+}
+
+.card:hover {
+  transform: translateY(-5px) scale(1.01);
+}
+
+/* 🌟 PREMIUM BUTTON */
+button {
+  margin: 10px;
+  padding: 12px 24px;
+  border-radius: 50px;
+  border: none;
+  cursor: pointer;
+  font-weight: 600;
+  color: white;
+  font-size: 15px;
+
+  background: linear-gradient(135deg, #3b82f6, #6366f1);
+
+  box-shadow:
+    0 8px 20px rgba(59, 130, 246, 0.3),
+    0 0 10px rgba(99, 102, 241, 0.4); /* 🔥 glow */
+
+  transition: all 0.3s ease;
+}
+
+/* ✨ HOVER */
+button:hover {
+  transform: translateY(-3px) scale(1.05);
+  box-shadow:
+    0 12px 30px rgba(59, 130, 246, 0.4),
+    0 0 20px rgba(99, 102, 241, 0.6);
+}
+
+/* CLICK */
+button:active {
+  transform: scale(0.95);
+}
+
+/* 🛑 STOP */
+button.stop {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  box-shadow:
+    0 8px 20px rgba(239, 68, 68, 0.3),
+    0 0 10px rgba(239, 68, 68, 0.5);
+}
+
+/* 🟢 NEXT */
+button.success {
+  background: linear-gradient(135deg, #10b981, #059669);
+}
+/* ⏱ TIMER */
+h3 {
+  color: #0f172a;
+  margin-top: 10px;
+}
+
+/* 🎤 STATUS */
+p {
+  color: #334155;
+  line-height: 1.6;
+}
+/* 🎤 VOICE WAVE */
+.wave {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0;
+}
+
+.wave span {
+  width: 5px;
+  height: 20px;
+  margin: 0 3px;
+  background: #3b82f6;
+  animation: wave 1s infinite ease-in-out;
+}
+
+.wave span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.wave span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes wave {
+  0%,
+  100% {
+    height: 10px;
+  }
+  50% {
+    height: 25px;
+  }
+}
+/* 🔽 DROPDOWN CONTAINER */
+.dropdown {
+  position: absolute;
+  width: 100%;
+  background: white;
+  border-radius: 12px;
+  margin-top: 6px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  z-index: 100;
+  border: 1px solid #e2e8f0;
+
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+/* 📄 EACH ITEM */
+.dropdown-item {
+  padding: 12px 15px;
+  cursor: pointer;
+  font-size: 14px;
+  color: #1e293b;
+  transition: all 0.2s ease;
+}
+
+/* ✨ HOVER EFFECT */
+.dropdown-item:hover {
+  background: #f1f5f9;
+  padding-left: 20px;
+}
+
+/* 🔍 INPUT FIELD */
+.input-box {
+  width: 100%;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  outline: none;
+  font-size: 14px;
+  transition: 0.2s;
+}
+
+/* FOCUS EFFECT */
+.input-box:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+}
