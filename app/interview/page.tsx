@@ -1,31 +1,191 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import * as faceapi from "face-api.js";
 
 export default function Interview() {
   const [questions, setQuestions] = useState<string[]>([]);
   const [answers, setAnswers] = useState<string[]>([]);
-  const [scores, setScores] = useState<number[]>([]);
+
   const [index, setIndex] = useState(0);
   const [timer, setTimer] = useState(30);
   const [listening, setListening] = useState(false);
 
+  const [warning, setWarning] = useState("");
+  const [violations, setViolations] = useState(0);
+
   const recognitionRef = useRef<any>(null);
   const transcriptRef = useRef("");
+  const videoRef = useRef<HTMLVideoElement>(null);
 
-  // LOAD QUESTIONS
+  const lastFacePos = useRef<number | null>(null);
+  const faceMissingCount = useRef(0);
+
+  const intervals = useRef<any[]>([]);
+
+  // ================= LOAD QUESTIONS =================
   useEffect(() => {
     const data = JSON.parse(localStorage.getItem("questions") || "[]");
-    setQuestions(data);
-    setAnswers(new Array(data.length).fill(""));
-    setScores(new Array(data.length).fill(0));
+
+    const clean = data.map((q: string) => q.replace(/Q\d+:?/gi, "").trim());
+
+    setQuestions(clean);
+    setAnswers(new Array(clean.length).fill(""));
   }, []);
 
-  // 🎤 START MIC
+  // ================= LOAD FACE MODEL =================
+  useEffect(() => {
+    const load = async () => {
+      const MODEL_URL = "/models";
+
+      await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+
+      console.log("✅ Face Model Loaded");
+
+      startFaceDetection();
+    };
+
+    load();
+  }, []);
+
+  // ================= CAMERA =================
+  useEffect(() => {
+    startCamera();
+
+    const handleVisibility = () => {
+      if (document.hidden) triggerViolation("⚠️ Tab switched!");
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      intervals.current.forEach(clearInterval);
+    };
+  }, []);
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: true,
+      });
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+
+      startAudioMonitor(stream);
+    } catch {
+      triggerViolation("⚠️ Camera/Mic blocked!");
+    }
+  };
+
+  // ================= FACE DETECTION =================
+  const startFaceDetection = () => {
+    const id = setInterval(async () => {
+      if (!videoRef.current || videoRef.current.readyState !== 4) return;
+
+      const detections = await faceapi.detectAllFaces(
+        videoRef.current,
+        new faceapi.TinyFaceDetectorOptions(),
+      );
+
+      // ❌ NO FACE
+      if (detections.length === 0) {
+        faceMissingCount.current++;
+
+        if (faceMissingCount.current >= 2) {
+          triggerViolation("⚠️ Face not visible!");
+        }
+        return;
+      }
+
+      faceMissingCount.current = 0;
+
+      // ❌ MULTIPLE PEOPLE
+      if (detections.length > 1) {
+        triggerViolation("⚠️ Multiple people detected!");
+      }
+
+      const box = detections[0].box;
+      const centerX = box.x + box.width / 2;
+      const centerY = box.y + box.height / 2;
+
+      // 👀 LOOKING AWAY
+      if (lastFacePos.current !== null) {
+        const diff = Math.abs(centerX - lastFacePos.current);
+
+        if (diff > 80) {
+          triggerViolation("⚠️ Looking away!");
+        }
+      }
+
+      lastFacePos.current = centerX;
+
+      // 📱 SMART PHONE DETECTION (HEAD DOWN)
+      if (centerY > 300) {
+        triggerViolation("📱 Looking down (possible phone usage)");
+      }
+    }, 3000);
+
+    intervals.current.push(id);
+  };
+
+  // ================= AUDIO =================
+  const startAudioMonitor = (stream: MediaStream) => {
+    const ctx = new AudioContext();
+    const analyser = ctx.createAnalyser();
+    const mic = ctx.createMediaStreamSource(stream);
+
+    mic.connect(analyser);
+
+    const data = new Uint8Array(analyser.frequencyBinCount);
+
+    const id = setInterval(() => {
+      analyser.getByteFrequencyData(data);
+
+      const volume = data.reduce((a, b) => a + b, 0) / data.length;
+
+      if (listening && volume < 5) {
+        triggerViolation("⚠️ No voice detected!");
+      }
+
+      if (volume > 150) {
+        triggerViolation("⚠️ Background noise detected!");
+      }
+    }, 4000);
+
+    intervals.current.push(id);
+  };
+
+  // ================= VIOLATION =================
+  const triggerViolation = (msg: string) => {
+    setWarning(msg);
+
+    setViolations((prev) => {
+      const count = prev + 1;
+
+      if (count >= 3) {
+        alert("❌ Interview terminated");
+        window.location.href = "/score";
+      }
+
+      return count;
+    });
+
+    setTimeout(() => setWarning(""), 3000);
+  };
+
+  // ================= MIC =================
   const startMic = () => {
     const SpeechRecognition =
       (window as any).webkitSpeechRecognition ||
       (window as any).SpeechRecognition;
+
+    if (!SpeechRecognition) return;
+
+    recognitionRef.current?.stop();
 
     const recognition = new SpeechRecognition();
     recognition.continuous = true;
@@ -39,14 +199,18 @@ export default function Interview() {
       let text = "";
 
       for (let i = 0; i < event.results.length; i++) {
-        text += event.results[i][0].transcript + " ";
+        if (event.results[i].isFinal) {
+          text += event.results[i][0].transcript + " ";
+        }
       }
 
-      transcriptRef.current = text;
+      if (text.trim()) {
+        transcriptRef.current = text;
 
-      const updated = [...answers];
-      updated[index] = text;
-      setAnswers(updated);
+        const updated = [...answers];
+        updated[index] = text;
+        setAnswers(updated);
+      }
     };
 
     recognition.onerror = () => setListening(false);
@@ -54,163 +218,97 @@ export default function Interview() {
     recognition.start();
   };
 
-  // 🛑 STOP MIC
   const stopMic = () => {
     recognitionRef.current?.stop();
     setListening(false);
   };
 
-  // ⏱ TIMER
+  // ================= TIMER =================
   useEffect(() => {
     if (timer === 0) {
-      finishAnswer();
+      autoNext();
       return;
     }
 
-    const t = setTimeout(() => setTimer(timer - 1), 1000);
+    const t = setTimeout(() => setTimer((t) => t - 1), 1000);
     return () => clearTimeout(t);
   }, [timer]);
 
-  // 🔊 SPEAK QUESTION
+  // ================= QUESTION CHANGE =================
   useEffect(() => {
     if (questions.length > 0) {
+      recognitionRef.current?.stop();
+      setListening(false);
+
+      transcriptRef.current = "";
+
       const speech = new SpeechSynthesisUtterance(questions[index]);
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(speech);
 
       setTimer(30);
-      transcriptRef.current = "";
 
-      startMic();
+      setTimeout(() => {
+        startMic();
+      }, 800);
     }
   }, [index, questions]);
 
-  // ✅ FINISH ANSWER
-  const finishAnswer = async () => {
-    stopMic();
-
-    const answer = transcriptRef.current || "";
-
-    const updatedAnswers = [...answers];
-    updatedAnswers[index] = answer;
-    setAnswers(updatedAnswers);
-
-    const res = await fetch("/api/feedback", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        question: questions[index],
-        answer,
-      }),
-    });
-
-    const data = await res.json();
-
-    const updatedScores = [...scores];
-    updatedScores[index] = data.score;
-    setScores(updatedScores);
-  };
-
-  // ⏭ NEXT
-  const nextQuestion = async () => {
-    await finishAnswer();
-
+  // ================= NEXT =================
+  const autoNext = () => {
     if (index < questions.length - 1) {
-      setIndex(index + 1);
+      setIndex((i) => i + 1);
+      setTimer(30);
     } else {
-      const total = scores.reduce((a, b) => a + b, 0) / scores.length;
-
-      localStorage.setItem("finalScore", total.toFixed(1));
+      localStorage.setItem("answers", JSON.stringify(answers));
       window.location.href = "/score";
     }
   };
 
+  // ================= UI =================
   return (
     <div className="container">
-      <h2 style={{ fontSize: "28px", color: "#1e293b" }}>🤖 AI Interview</h2>
-
-      {/* 📊 PROGRESS BAR */}
-      <div
+      <video
+        ref={videoRef}
+        autoPlay
+        muted
         style={{
-          width: "100%",
-          height: "10px",
-          background: "#e2e8f0",
+          position: "fixed",
+          top: "20px",
+          right: "20px",
+          width: "150px",
           borderRadius: "10px",
-          overflow: "hidden",
-          marginBottom: "15px",
+          border: "2px solid #3b82f6",
         }}
-      >
-        <div
-          style={{
-            width: `${((index + 1) / questions.length) * 100}%`,
-            height: "100%",
-            background: "linear-gradient(to right, #3b82f6, #6366f1)",
-            transition: "0.4s",
-          }}
-        />
-      </div>
+      />
+
+      <h2>🤖 AI Interview</h2>
+
+      {warning && (
+        <div style={{ background: "#fee2e2", padding: "10px" }}>{warning}</div>
+      )}
+
+      <p>⚠ Violations: {violations}/3</p>
 
       <h3>⏱ {timer}s</h3>
 
       {questions.length > 0 && (
         <div className="card">
-          {/* QUESTION */}
-          <p style={{ fontSize: "18px", fontWeight: "600" }}>
-            {questions[index]}
-          </p>
+          <p>{questions[index]}</p>
 
-          {/* 🎤 WAVE ANIMATION */}
-          {listening && (
-            <div className="wave">
-              <span></span>
-              <span></span>
-              <span></span>
-            </div>
-          )}
+          <button onClick={startMic} disabled={listening}>
+            🎤 Start
+          </button>
 
-          {/* BUTTONS */}
+          <button onClick={stopMic}>🛑 Stop</button>
+
+          <p>{listening ? "Listening..." : "Mic Off"}</p>
+
           <div>
-            <button onClick={startMic} disabled={listening}>
-              🎤 Start
-            </button>
-
-            <button onClick={stopMic} className="stop">
-              🛑 Stop
-            </button>
-          </div>
-
-          {/* STATUS */}
-          <p
-            style={{
-              background: listening ? "#dcfce7" : "#fee2e2",
-              color: listening ? "#166534" : "#991b1b",
-              padding: "6px 12px",
-              borderRadius: "20px",
-              display: "inline-block",
-            }}
-          >
-            {listening ? "🎤 Listening..." : "Mic Off"}
-          </p>
-
-          {/* ANSWER */}
-          <div
-            style={{
-              background: "#f1f5f9",
-              padding: "10px",
-              borderRadius: "10px",
-              minHeight: "80px",
-              marginTop: "10px",
-            }}
-          >
             <b>Your Answer:</b> {answers[index]}
           </div>
 
-          {/* NEXT */}
-          <button onClick={nextQuestion} className="success">
-            Next ➡
-          </button>
+          <button onClick={autoNext}>Next ➡</button>
         </div>
       )}
     </div>

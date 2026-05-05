@@ -27,14 +27,19 @@ export default function AddInterview() {
 
       const data = await res.json();
 
+      // ❌ VALIDATION
       if (!data.success || !data.questions) {
         alert("AI failed to generate questions");
         setLoading(false);
         return;
       }
 
-      // ✅ SAVE DATA
+      // ✅ SAVE EVERYTHING (IMPORTANT)
       localStorage.setItem("questions", JSON.stringify(data.questions));
+      localStorage.setItem(
+        "correctAnswers",
+        JSON.stringify(data.correctAnswers || []),
+      );
       localStorage.setItem("role", role);
       localStorage.setItem("experience", experience);
 
@@ -53,7 +58,7 @@ export default function AddInterview() {
       <div className="card">
         <h2 style={{ marginBottom: "15px" }}>🤖 Create AI Interview</h2>
 
-        {/* 🤖 ROLE INPUT */}
+        {/* ROLE INPUT */}
         <RoleInput onSelect={(value: string) => setRole(value)} />
 
         {/* EXPERIENCE */}
@@ -75,9 +80,19 @@ export default function AddInterview() {
         {/* BUTTON */}
         <button
           onClick={handleSubmit}
-          style={{ width: "100%", marginTop: "15px" }}
+          style={{
+            width: "100%",
+            marginTop: "15px",
+            padding: "12px",
+            borderRadius: "12px",
+            background: "linear-gradient(to right, #3b82f6, #6366f1)",
+            color: "#fff",
+            fontWeight: "600",
+            border: "none",
+            cursor: "pointer",
+          }}
         >
-          {loading ? "Generating..." : "Generate Questions "}
+          {loading ? "Generating..." : "Generate Questions"}
         </button>
       </div>
     </div>

@@ -10,7 +10,10 @@
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
-    "firebase": "^12.10.0",
+    "@tensorflow-models/coco-ssd": "^2.2.2",
+    "@tensorflow/tfjs": "^4.10.0",
+    "face-api.js": "^0.22.2",
+    "mysql2": "^3.22.3",
     "next": "16.1.7",
     "openai": "^6.31.0",
     "react": "19.2.3",

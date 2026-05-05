@@ -1,38 +1,55 @@
+import { NextResponse } from "next/server";
+
 export async function POST(req: Request) {
   try {
     const { question, answer } = await req.json();
 
+    if (!answer || answer.length < 3) {
+      return NextResponse.json({
+        score: 0,
+        feedback: "No valid answer provided",
+      });
+    }
+
     const prompt = `
-Evaluate this answer.
+Evaluate this interview answer.
 
 Question: ${question}
 Answer: ${answer}
 
-Return ONLY:
-Score: number (0-10)
+Give:
+1. Score (0-10)
+2. Short feedback
+
+Format:
+score: X
+feedback: text
 `;
 
     const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
         Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "deepseek/deepseek-chat",
+        model: "openai/gpt-4o-mini",
         messages: [{ role: "user", content: prompt }],
       }),
     });
 
     const data = await res.json();
-    const text = data?.choices?.[0]?.message?.content;
 
-    // ✅ extract number safely
-    const match = text?.match(/\d+/);
-    const score = match ? Number(match[0]) : 5;
+    const text = data.choices?.[0]?.message?.content || "";
 
-    return Response.json({ score });
+    const scoreMatch = text.match(/score:\s*(\d+)/i);
+    const feedbackMatch = text.match(/feedback:\s*(.*)/i);
+
+    return NextResponse.json({
+      score: scoreMatch ? Number(scoreMatch[1]) : 0,
+      feedback: feedbackMatch ? feedbackMatch[1] : "",
+    });
   } catch {
-    return Response.json({ score: 5 });
+    return NextResponse.json({ score: 0, feedback: "" });
   }
 }
