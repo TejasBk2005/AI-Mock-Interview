@@ -91,7 +91,6 @@ export default function Interview() {
         new faceapi.TinyFaceDetectorOptions(),
       );
 
-      // ❌ NO FACE
       if (detections.length === 0) {
         faceMissingCount.current++;
 
@@ -103,7 +102,6 @@ export default function Interview() {
 
       faceMissingCount.current = 0;
 
-      // ❌ MULTIPLE PEOPLE
       if (detections.length > 1) {
         triggerViolation("⚠️ Multiple people detected!");
       }
@@ -112,7 +110,6 @@ export default function Interview() {
       const centerX = box.x + box.width / 2;
       const centerY = box.y + box.height / 2;
 
-      // 👀 LOOKING AWAY
       if (lastFacePos.current !== null) {
         const diff = Math.abs(centerX - lastFacePos.current);
 
@@ -123,7 +120,6 @@ export default function Interview() {
 
       lastFacePos.current = centerX;
 
-      // 📱 SMART PHONE DETECTION (HEAD DOWN)
       if (centerY > 300) {
         triggerViolation("📱 Looking down (possible phone usage)");
       }
@@ -254,13 +250,66 @@ export default function Interview() {
     }
   }, [index, questions]);
 
+  // ================= FIX ADDED =================
+  const finishAnswer = async () => {
+    try {
+      stopMic();
+
+      const answer = transcriptRef.current.trim() || "No answer";
+
+      const updatedAnswers = [...answers];
+      updatedAnswers[index] = answer;
+
+      const updatedScores = updatedAnswers.map((a) =>
+        a === "No answer" ? 0 : 8,
+      );
+
+      setAnswers(updatedAnswers);
+
+      return { updatedAnswers, updatedScores };
+    } catch {
+      return {
+        updatedAnswers: answers,
+        updatedScores: new Array(answers.length).fill(0),
+      };
+    }
+  };
+
   // ================= NEXT =================
-  const autoNext = () => {
+  const autoNext = async () => {
+    const result = await finishAnswer();
+    if (!result) return;
+
+    const { updatedAnswers, updatedScores } = result;
+
     if (index < questions.length - 1) {
       setIndex((i) => i + 1);
-      setTimer(30);
     } else {
-      localStorage.setItem("answers", JSON.stringify(answers));
+      const total =
+        updatedScores.reduce((a, b) => a + b, 0) / (updatedScores.length || 1);
+
+      // ✅ DB SAVE FIXED
+      try {
+        await fetch("/api/save-interview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            role: "Frontend Developer",
+            experience: "2",
+            questions: JSON.stringify(questions),
+            answers: JSON.stringify(updatedAnswers),
+            score: total,
+          }),
+        });
+
+        console.log("✅ Saved to DB");
+      } catch (err) {
+        console.error("❌ Save failed", err);
+      }
+
+      localStorage.setItem("answers", JSON.stringify(updatedAnswers));
+      localStorage.setItem("finalScore", total.toFixed(1));
+
       window.location.href = "/score";
     }
   };
