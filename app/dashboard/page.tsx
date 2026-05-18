@@ -1,137 +1,144 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Navbar from "@/components/Navbar";
 
-export default function Dashboard() {
-  const [data, setData] = useState<any[]>([]);
+export default function UserDashboard() {
+  const [interviews, setInterviews] = useState<any[]>([]);
   const [selected, setSelected] = useState<any>(null);
 
-  // ================= FETCH =================
   useEffect(() => {
     const load = async () => {
       try {
-        const res = await fetch("/api/interviews");
-        const json = await res.json();
-        setData(json.data || []);
-      } catch (err) {
-        console.error(err);
-        setData([]);
+        const res = await fetch("/api/user-interviews");
+        const data = await res.json();
+
+        setInterviews(data.data || []);
+      } catch {
+        setInterviews([]);
       }
     };
+
     load();
   }, []);
 
-  // ================= DELETE =================
-  const handleDelete = async (id: number) => {
-    await fetch("/api/delete-interview", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ id }),
-    });
-
-    setData((prev) => prev.filter((i) => i.id !== id));
-  };
-
-  // ================= SMART PARSER (FIX) =================
-  const parseArray = (data: any) => {
-    try {
-      if (!data) return [];
-
-      // already array
-      if (Array.isArray(data)) return data;
-
-      // JSON string
-      if (typeof data === "string" && data.startsWith("[")) {
-        return JSON.parse(data);
-      }
-
-      // plain string like "Q1,Q2"
-      if (typeof data === "string") {
-        return data.split(",").map((x) => x.trim());
-      }
-
-      return [];
-    } catch {
-      return [];
-    }
-  };
-
   return (
-    <>
-      <Navbar />
+    <div style={{ padding: "30px", background: "#f9fafb", minHeight: "100vh" }}>
+      <h1 style={{ marginBottom: "20px" }}>👤 User Dashboard</h1>
 
-      <div className="container">
-        <h2>📊 Dashboard</h2>
+      {/* ================= LIST ================= */}
+      {interviews.length === 0 ? (
+        <p>No completed interviews</p>
+      ) : (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))",
+            gap: "20px",
+          }}
+        >
+          {interviews.map((item) => (
+            <div
+              key={item.id}
+              style={{
+                background: "#fff",
+                padding: "20px",
+                borderRadius: "12px",
+                boxShadow: "0 4px 10px rgba(0,0,0,0.08)",
+              }}
+            >
+              <h3>{item.role}</h3>
+              <p>{item.experience} yrs</p>
+              <p>
+                <b>Score:</b> {item.score}
+              </p>
 
-        {/* ================= LIST ================= */}
-        <div className="grid">
-          {data.length === 0 ? (
-            <p>No interviews yet</p>
-          ) : (
-            data.map((item) => (
-              <div key={item.id} className="card">
-                <h3>{item.role}</h3>
-                <p>{item.experience} years</p>
-                <p>Score: {item.score}</p>
-
-                <button onClick={() => setSelected(item)}>View</button>
-
-                <button
-                  style={{ background: "red", marginLeft: "10px" }}
-                  onClick={() => handleDelete(item.id)}
-                >
-                  Delete
-                </button>
-              </div>
-            ))
-          )}
+              <button
+                onClick={() => setSelected(item)}
+                style={{
+                  marginTop: "10px",
+                  padding: "8px 12px",
+                  background: "#3b82f6",
+                  color: "#fff",
+                  border: "none",
+                  borderRadius: "6px",
+                  cursor: "pointer",
+                }}
+              >
+                View Details
+              </button>
+            </div>
+          ))}
         </div>
+      )}
 
-        {/* ================= DETAILS ================= */}
-        {selected && (
-          <div className="card" style={{ marginTop: "30px" }}>
-            <h3>Interview Details</h3>
+      {/* ================= DETAILS ================= */}
+      {selected && (
+        <div
+          style={{
+            marginTop: "30px",
+            background: "#fff",
+            padding: "20px",
+            borderRadius: "12px",
+            boxShadow: "0 4px 10px rgba(0,0,0,0.1)",
+          }}
+        >
+          <h2>📄 Interview Details</h2>
 
-            {(() => {
-              const questions = parseArray(selected.questions);
-              const answers = parseArray(selected.answers);
-              const scores = parseArray(selected.scores);
-              const correct = parseArray(selected.correctAnswers);
+          <button
+            onClick={() => setSelected(null)}
+            style={{
+              float: "right",
+              background: "red",
+              color: "#fff",
+              border: "none",
+              padding: "5px 10px",
+              borderRadius: "6px",
+              cursor: "pointer",
+            }}
+          >
+            ✖ Close
+          </button>
 
-              if (questions.length === 0) {
-                return <p>No questions found</p>;
-              }
+          {(() => {
+            let questions = [];
+            let answers = [];
 
-              return questions.map((q: string, i: number) => (
-                <div
-                  key={i}
-                  style={{
-                    border: "1px solid #ddd",
-                    padding: "10px",
-                    marginBottom: "10px",
-                  }}
-                >
-                  <p>
-                    <b>Q{i + 1}:</b> {q}
-                  </p>
-                  <p>
-                    <b>Your Answer:</b> {answers[i] || "No answer"}
-                  </p>
-                  <p>
-                    <b>Correct:</b> {correct[i] || "N/A"}
-                  </p>
-                  <p>
-                    <b>Score:</b> {scores[i] || 0}/10
-                  </p>
-                </div>
-              ));
-            })()}
-          </div>
-        )}
-      </div>
-    </>
+            try {
+              questions =
+                typeof selected.questions === "string"
+                  ? JSON.parse(selected.questions)
+                  : selected.questions;
+
+              answers =
+                typeof selected.answers === "string"
+                  ? JSON.parse(selected.answers)
+                  : selected.answers;
+            } catch {
+              questions = [];
+              answers = [];
+            }
+
+            return questions.map((q: string, i: number) => (
+              <div
+                key={i}
+                style={{
+                  border: "1px solid #ddd",
+                  padding: "15px",
+                  marginBottom: "10px",
+                  borderRadius: "8px",
+                }}
+              >
+                <p>
+                  <b>Q{i + 1}:</b> {q}
+                </p>
+                <p>
+                  <b>Your Answer:</b> {answers[i] || "No answer"}
+                </p>
+              </div>
+            ));
+          })()}
+        </div>
+      )}
+    </div>
   );
 }

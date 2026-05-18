@@ -20,8 +20,27 @@ export default function Interview() {
 
   const lastFacePos = useRef<number | null>(null);
   const faceMissingCount = useRef(0);
-
   const intervals = useRef<any[]>([]);
+
+  // ================= TRAFFIC TRACKER =================
+  const track = async (event: string, interviewId?: number) => {
+    try {
+      const userId = localStorage.getItem("user_id");
+
+      await fetch("/api/traffic", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          event,
+          interviewId,
+        }),
+      });
+    } catch {
+      console.log("Tracking failed");
+    }
+  };
 
   // ================= LOAD QUESTIONS =================
   useEffect(() => {
@@ -31,20 +50,30 @@ export default function Interview() {
 
     setQuestions(clean);
     setAnswers(new Array(clean.length).fill(""));
+    let userId = localStorage.getItem("user_id");
+
+    if (!userId) {
+      userId = "user_" + Math.random().toString(36).substring(2, 9);
+      localStorage.setItem("user_id", userId);
+    }
+    if (!userId) {
+      userId = "user_" + Math.random().toString(36).substring(2, 9);
+      localStorage.setItem("user_id", userId);
+    }
+
+    // ✅ TRACK START
+    track("VISITED");
+    track("INTERVIEW_STARTED");
   }, []);
 
   // ================= LOAD FACE MODEL =================
   useEffect(() => {
     const load = async () => {
       const MODEL_URL = "/models";
-
       await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
-
       console.log("✅ Face Model Loaded");
-
       startFaceDetection();
     };
-
     load();
   }, []);
 
@@ -53,7 +82,10 @@ export default function Interview() {
     startCamera();
 
     const handleVisibility = () => {
-      if (document.hidden) triggerViolation("⚠️ Tab switched!");
+      if (document.hidden) {
+        triggerViolation("⚠️ Tab switched!");
+        track("TAB_SWITCH");
+      }
     };
 
     document.addEventListener("visibilitychange", handleVisibility);
@@ -78,6 +110,7 @@ export default function Interview() {
       startAudioMonitor(stream);
     } catch {
       triggerViolation("⚠️ Camera/Mic blocked!");
+      track("CAMERA_BLOCKED");
     }
   };
 
@@ -96,6 +129,7 @@ export default function Interview() {
 
         if (faceMissingCount.current >= 2) {
           triggerViolation("⚠️ Face not visible!");
+          track("NO_FACE");
         }
         return;
       }
@@ -104,6 +138,7 @@ export default function Interview() {
 
       if (detections.length > 1) {
         triggerViolation("⚠️ Multiple people detected!");
+        track("MULTIPLE_PEOPLE");
       }
 
       const box = detections[0].box;
@@ -115,6 +150,7 @@ export default function Interview() {
 
         if (diff > 80) {
           triggerViolation("⚠️ Looking away!");
+          track("LOOKING_AWAY");
         }
       }
 
@@ -122,6 +158,7 @@ export default function Interview() {
 
       if (centerY > 300) {
         triggerViolation("📱 Looking down (possible phone usage)");
+        track("LOOKING_DOWN");
       }
     }, 3000);
 
@@ -145,10 +182,12 @@ export default function Interview() {
 
       if (listening && volume < 5) {
         triggerViolation("⚠️ No voice detected!");
+        track("NO_VOICE");
       }
 
       if (volume > 150) {
         triggerViolation("⚠️ Background noise detected!");
+        track("NOISE");
       }
     }, 4000);
 
@@ -158,6 +197,8 @@ export default function Interview() {
   // ================= VIOLATION =================
   const triggerViolation = (msg: string) => {
     setWarning(msg);
+
+    track("VIOLATION"); // ✅ TRACK
 
     setViolations((prev) => {
       const count = prev + 1;
@@ -238,6 +279,9 @@ export default function Interview() {
 
       transcriptRef.current = "";
 
+      // ✅ TRACK QUESTION CHANGE
+      track("QUESTION_CHANGED", index);
+
       const speech = new SpeechSynthesisUtterance(questions[index]);
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(speech);
@@ -250,7 +294,7 @@ export default function Interview() {
     }
   }, [index, questions]);
 
-  // ================= FIX ADDED =================
+  // ================= FINISH =================
   const finishAnswer = async () => {
     try {
       stopMic();
@@ -287,8 +331,11 @@ export default function Interview() {
     } else {
       const total =
         updatedScores.reduce((a, b) => a + b, 0) / (updatedScores.length || 1);
+      let status = "REJECTED";
 
-      // ✅ DB SAVE FIXED
+      if (total >= 7) status = "SELECTED";
+      else if (total >= 5) status = "SHORTLISTED";
+
       try {
         await fetch("/api/save-interview", {
           method: "POST",
@@ -296,13 +343,24 @@ export default function Interview() {
           body: JSON.stringify({
             role: "Frontend Developer",
             experience: "2",
-            questions: JSON.stringify(questions),
-            answers: JSON.stringify(updatedAnswers),
+            questions: questions,
+            answers: updatedAnswers,
             score: total,
+            status: status,
           }),
         });
 
         console.log("✅ Saved to DB");
+
+        // ✅ TRACK COMPLETION
+        await track("INTERVIEW_COMPLETED");
+        if (total >= 7) {
+          await track("SELECTED");
+        } else if (total >= 4) {
+          await track("SHORTLISTED");
+        } else {
+          await track("REJECTED");
+        }
       } catch (err) {
         console.error("❌ Save failed", err);
       }
@@ -338,7 +396,6 @@ export default function Interview() {
       )}
 
       <p>⚠ Violations: {violations}/3</p>
-
       <h3>⏱ {timer}s</h3>
 
       {questions.length > 0 && (

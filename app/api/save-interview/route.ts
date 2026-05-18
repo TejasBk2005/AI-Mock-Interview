@@ -5,42 +5,30 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
 
-    console.log("📥 Incoming Data:", body);
-
-    const connection = await mysql.createConnection({
+    const db = await mysql.createConnection({
       host: "localhost",
       user: "root",
-      password: "root123", // 🔥 PUT YOUR REAL PASSWORD
+      password: "root123",
       database: "ai_interview",
     });
 
-    const query = `
-      INSERT INTO interviews 
-      (role, experience, questions, answers, score) 
-      VALUES (?, ?, ?, ?, ?)
-    `;
+    await db.execute(
+      `INSERT INTO interviews (role, experience, questions, answers, score)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        body.role,
+        body.experience,
+        JSON.stringify(body.questions), // ✅ FIX
+        JSON.stringify(body.answers), // ✅ FIX
+        body.score,
+      ],
+    );
 
-    const values = [
-      body.role || "Unknown",
-      body.experience?.toString() || "0",
-      JSON.stringify(body.questions || []),
-      JSON.stringify(body.answers || []),
-      Number(body.score) || 0,
-    ];
-
-    const [result] = await connection.execute(query, values);
-
-    console.log("✅ Insert Success:", result);
-
-    await connection.end();
+    await db.end();
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    console.error("❌ DB ERROR:", err);
-
-    return NextResponse.json({
-      success: false,
-      error: err.message,
-    });
+  } catch (err) {
+    console.error("SAVE ERROR:", err);
+    return NextResponse.json({ success: false });
   }
 }
